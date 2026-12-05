@@ -1,0 +1,106 @@
+name: Profile contribution visuals
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: profile-contributions
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate SVGs from publicly visible contribution data
+        run: |
+          python3 - <<'PY'
+          from datetime import date, timedelta
+          from html.parser import HTMLParser
+          from urllib.request import Request, urlopen
+          from pathlib import Path
+          
+          class Calendar(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.days = {}
+              def handle_starttag(self, tag, attrs):
+                  a = dict(attrs)
+                  if 'data-date' in a and 'data-level' in a:
+                      try:
+                          self.days[date.fromisoformat(a['data-date'])] = min(4, max(0, int(a['data-level'])))
+                      except (ValueError, TypeError):
+                          pass
+          
+          request = Request('https://github.com/users/shadowgraph-ux/contributions', headers={'User-Agent': 'Shadowgraph-Profile-Visualization/1.0'})
+          with urlopen(request, timeout=30) as response:
+              page = response.read().decode('utf-8')
+          calendar = Calendar()
+          calendar.feed(page)
+          if len(calendar.days) < 300:
+              raise RuntimeError('Public contribution calendar was incomplete; leaving existing assets unchanged')
+          start = min(calendar.days)
+          start -= timedelta(days=(start.weekday()+1)%7)
+          end = max(calendar.days)
+          weeks = (end-start).days//7+1
+          palette = ['#191523','#35245a','#5b39a0','#8955df','#c4a4ff']
+          root = Path('assets')
+          root.mkdir(exist_ok=True)
+          
+          def frame(width, height, title, subtitle):
+              return [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img"><title>{title}</title>', f'<rect width="{width}" height="{height}" rx="12" fill="#0d1117"/>', f'<text x="24" y="31" font-family="monospace" font-size="16" font-weight="bold" fill="#e9d5ff">{title}</text>', f'<text x="24" y="50" font-family="monospace" font-size="11" fill="#a78bfa">{subtitle}</text>']
+          
+          # Animate a snake along the real public contribution calendar.
+          width = weeks*15+68
+          route = [(w,r) for w in range(weeks) for r in (range(7) if w%2==0 else range(6,-1,-1))]
+          coords = {(w,r):(25+w*15,68+r*15) for w,r in route}
+          steps = len(route)
+          duration = 36
+          snake = frame(width,190,'CONTRIBUTION SNAKE','Public activity calendar | updated daily')
+          for i,(w,r) in enumerate(route):
+              x,y = coords[w,r]
+              day = start+timedelta(days=w*7+r)
+              if day not in calendar.days:
+                  continue
+              level = calendar.days[day]
+              t = i/(steps-1)*0.95
+              snake.append(f'<rect x="{x}" y="{y}" width="12" height="12" rx="3" fill="{palette[level]}">')
+              if level and t>0:
+                  snake.append(f'<animate attributeName="fill" values="{palette[level]};{palette[level]};{palette[0]};{palette[0]}" keyTimes="0;{t:.5f};{min(t+0.001,0.999):.5f};1" dur="{duration}s" repeatCount="indefinite"/>')
+              snake.append('</rect>')
+          path = 'M'+' L'.join(f'{coords[p][0]+6},{coords[p][1]+6}' for p in route)
+          for i in reversed(range(6)):
+              snake.append(f'<circle r="{5.5-i*0.4}" fill="{["#e9d5ff","#c4b5fd","#a78bfa","#8b5cf6","#7c3aed","#6d28d9"][i]}"><animateMotion path="{path}" dur="{duration}s" begin="{i*0.09}s" repeatCount="indefinite"/></circle>')
+          snake.append('</svg>')
+          (root/'contribution-snake.svg').write_text(''.join(snake), encoding='utf-8')
+          
+          # Isometric contribution levels: empty tiles and taller bars for higher activity.
+          w3 = weeks*13+86
+          iso = frame(w3,258,'CONTRIBUTIONS / ISOMETRIC','Each tile is one day | height represents GitHub activity level')
+          for r in range(7):
+              for w in range(weeks):
+                  day = start+timedelta(days=w*7+r)
+                  if day not in calendar.days:
+                      continue
+                  level = calendar.days[day]
+                  x = 25+w*13+r*6
+                  y = 110+r*14+w*0.45
+                  h = 2+level*13
+                  top = y-h
+                  col = palette[level]
+                  iso.append(f'<path d="M{x},{top} l8,-4 8,4 -8,4 z" fill="{col}" stroke="#171321" stroke-width="0.5"/><path d="M{x},{top} l8,4 v{h} l-8,-4 z" fill="{col}" opacity="0.75"/><path d="M{x+8},{top+4} l8,-4 v{h} l-8,4 z" fill="{col}" opacity="0.45"/>')
+          for i, color in enumerate(palette):
+              iso.append(f'<rect x="{24+i*18}" y="229" width="13" height="13" rx="2" fill="{color}"/>')
+          iso.append('<text x="121" y="240" fill="#a78bfa" font-family="monospace" font-size="11">less to more activity</text></svg>')
+          (root/'contributions-3d.svg').write_text(''.join(iso), encoding='utf-8')
+          PY
+      - name: Publish changed images
+        run: |
+          git add assets/contribution-snake.svg assets/contributions-3d.svg
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update public contribution visuals'
+          git push
