@@ -53,6 +53,18 @@
 
 </div>
 
+## ◈ Contribution visualizations
+
+<div align="center">
+
+<img width="100%" src="./assets/contribution-snake.svg" alt="Animated contribution snake" />
+
+<img width="100%" src="./assets/contributions-3d.svg" alt="Isometric visualization of public GitHub activity" />
+
+[![Daily update](https://github.com/shadowgraph-ux/shadowgraph-ux/actions/workflows/profile-visuals.yml/badge.svg)](https://github.com/shadowgraph-ux/shadowgraph-ux/actions/workflows/profile-visuals.yml)
+
+</div>
+
 ## ◈ Achievements
 
 [![Quickdraw](https://img.shields.io/badge/Quickdraw-EARNED-f59e0b?style=for-the-badge)](https://github.com/shadowgraph-ux?tab=achievements) [![Pull Shark](https://img.shields.io/badge/Pull%20Shark-EARNED-2563eb?style=for-the-badge)](https://github.com/shadowgraph-ux?tab=achievements)
